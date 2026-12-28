@@ -6,6 +6,20 @@ export function stravaAuthorizationUrl(raw: string, apiOrigin: string, webOrigin
   const real = url.origin === "https://www.strava.com";
   const local = loopback(web.hostname) && loopback(url.hostname) && url.protocol === "http:";
 
+  const hub =
+    (url.origin === "https://strava.stammkneipe.dev" ||
+      (loopback(web.hostname) && loopback(url.hostname) && url.protocol === "http:")) &&
+    url.pathname === "/connect" &&
+    url.username === "" &&
+    url.password === "" &&
+    url.hash === "" &&
+    [...url.searchParams.keys()].length === 1 &&
+    url.searchParams.getAll("ticket").length === 1 &&
+    (url.searchParams.get("ticket") ?? "").length > 0 &&
+    (url.searchParams.get("ticket") ?? "").length <= 4096;
+
+  if (hub) return url.href;
+
   const allowed = [
     "client_id",
     "redirect_uri",

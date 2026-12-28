@@ -22,8 +22,12 @@ export class StravaService {
     @Inject(StravaCredentialStore) private readonly credentials: Readonly<StravaCredentialStore>,
   ) {}
 
+  public isHub(): boolean {
+    return this.config.strava.mode === "hub";
+  }
+
   public status(userId: string): StravaStatus {
-    if (this.config.strava.mode === "disabled") return { status: "disabled" };
+    if (this.config.strava.mode !== "enabled") return { status: "disabled" };
     const row = this.store.connection(userId);
 
     if (row === undefined)

@@ -38,7 +38,9 @@ export class AccountDataService {
     private readonly progress: Readonly<ProgressAccountDataService>,
   ) {}
 
-  public exportData(userId: string, nowMs: number): AccountExport {
+  public async exportData(userId: string, nowMs: number): Promise<AccountExport> {
+    const strava = await this.strava.exportOwn(userId);
+
     return this.db.transaction(
       () => {
         const user = this.authData.currentUser(userId);
@@ -60,7 +62,7 @@ export class AccountDataService {
             volts: this.economy.exportOwn(userId),
             progress: this.progress.exportOwn(userId),
           },
-          strava: this.strava.exportOwn(userId),
+          strava,
         });
       },
       { behavior: "deferred" },

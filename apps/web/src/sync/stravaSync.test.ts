@@ -33,6 +33,26 @@ it("opens the fixed bridge synchronously and ignores duplicate and foreign chann
   });
 });
 
+it("closes the pending flow and refreshes status when the hub landing broadcasts completion", async () => {
+  const f = new StravaFixture();
+  await f.session.exchange("a");
+  f.sync.connect();
+  f.message("ready");
+  await vi.waitFor(() => {
+    expect(f.starts).toEqual(["a"]);
+  });
+  expect(account(f.sync.view()).busy).toBe(true);
+  f.triggerHubFinished();
+  await vi.waitFor(() => {
+    expect(account(f.sync.view()).busy).toBe(false);
+  });
+  expect(JSON.stringify(f.sync.view())).toContain("Strava-Fenster abgeschlossen");
+  expect(account(f.sync.view()).connection).toEqual({
+    kind: "ready",
+    value: { status: "disconnected" },
+  });
+});
+
 it("discards A's late return after a real session generation change to B", async () => {
   const f = new StravaFixture();
   await f.session.exchange("a");

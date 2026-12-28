@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import type { ServerConfig } from "../config.module.js";
 import { SERVER_CONFIG } from "../config.module.js";
 import { DRIZZLE } from "../database/drizzle.provider.js";
@@ -38,6 +38,18 @@ export class AuthAccountDataService {
       .where(eq(authIdentities.userId, userId))
       .orderBy(asc(authIdentities.issuer), asc(authIdentities.subject))
       .all();
+  }
+
+  /** The verified provider subject of this account for one exact issuer, or undefined when unlinked. */
+  public subjectForIssuer(userId: string, issuer: string): string | undefined {
+    const row = this.db
+      .select({ subject: authIdentities.subject })
+      .from(authIdentities)
+      .where(and(eq(authIdentities.userId, userId), eq(authIdentities.issuer, issuer)))
+      .orderBy(asc(authIdentities.subject))
+      .get();
+
+    return row !== undefined && row.subject.length > 0 ? row.subject : undefined;
   }
 
   public deleteAccount(userId: string, nowMs: number): void {

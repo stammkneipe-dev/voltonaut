@@ -33,6 +33,7 @@ export class StravaSync {
   readonly #state: AccountState<StravaView, StravaLease>;
   /** The newest ride selection wins; older status reads are dropped. */
   readonly #selection = new AccountLane();
+  readonly #unlistenHub: () => void;
   #cancelFlow: (() => void) | undefined;
   #timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -66,6 +67,19 @@ export class StravaSync {
       },
     );
     this.#state.follow(scope);
+    this.#unlistenHub = popup.onHubFinished(() => {
+      void this.hubFinished();
+    });
+  }
+
+  private async hubFinished(): Promise<void> {
+    const lease = this.#state.lease();
+
+    if (lease === undefined || !lease.current()) return;
+    this.#cancelFlow?.();
+    this.#cancelFlow = undefined;
+    this.patch(lease, { message: "Strava-Fenster abgeschlossen. Status wird geprüft." });
+    await this.refresh();
   }
 
   view(): StravaView {
@@ -229,6 +243,7 @@ export class StravaSync {
   }
 
   dispose(): void {
+    this.#unlistenHub();
     this.#cancelFlow?.();
 
     if (this.#timer !== undefined) clearTimeout(this.#timer);

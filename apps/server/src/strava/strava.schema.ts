@@ -8,6 +8,7 @@ export function createStravaTables(userIdColumn: SQLiteColumn) {
     transactions: createTransactions(userIdColumn),
     connections: createConnections(userIdColumn),
     deliveries: createDeliveries(userIdColumn),
+    hubDeliveries: createHubDeliveries(userIdColumn),
     rateBudget: createRateBudget(),
   };
 }
@@ -119,6 +120,38 @@ function createDeliveries(userIdColumn: SQLiteColumn) {
       check(
         "strava_delivery_receipt",
         sql`CASE WHEN json_extract(progress,'$.kind') IN ('processing','delivered','processing_rejected') THEN COALESCE(json_type(progress,'$.receipt.uploadId') = 'text' AND json_type(progress,'$.receipt.externalId') = 'text',0) ELSE 1 END`,
+      ),
+    ],
+  );
+}
+
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Drizzle references require original column metadata.
+function createHubDeliveries(userIdColumn: SQLiteColumn) {
+  return sqliteTable(
+    "strava_hub_deliveries",
+    {
+      deliveryId: text("delivery_id").primaryKey(),
+      userId: text("user_id")
+        .notNull()
+        .references(() => userIdColumn),
+      rideId: text("ride_id").notNull(),
+      authority: text("authority").notNull(),
+      progress: text("progress").notNull(),
+    },
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Drizzle constructs index metadata.
+    (table) => [
+      uniqueIndex("strava_hub_deliveries_owner_ride").on(table.userId, table.rideId),
+      check(
+        "strava_hub_delivery_authority_kind",
+        sql`json_valid(authority) AND COALESCE(json_extract(authority,'$.kind') IN ('consented','stopped'),0)`,
+      ),
+      check(
+        "strava_hub_delivery_progress_kind",
+        sql`json_valid(progress) AND COALESCE(json_extract(progress,'$.kind') IN ('queued','submitting','submission_unknown','processing','delivered','submission_rejected','processing_rejected'),0)`,
+      ),
+      check(
+        "strava_hub_delivery_own_ride",
+        sql`COALESCE(json_extract(authority,'$.consent.rideId') = ride_id AND json_type(authority,'$.consent') = 'object',0)`,
       ),
     ],
   );

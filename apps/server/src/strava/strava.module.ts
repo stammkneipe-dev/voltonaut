@@ -7,6 +7,7 @@ import { SESSION_IP_THROTTLER, ipTracker } from "../auth/rate-limits.js";
 import { STRAVA_TABLES } from "./strava.schema.js";
 import type { StravaTables } from "./strava.schema.js";
 import { StravaController } from "./strava.controller.js";
+import { AuthModule } from "../auth/auth.module.js";
 import { STRAVA_PROVIDERS } from "./strava.providers.js";
 import { StravaAccountDataService, StravaAccountDataStore } from "./strava.account-data-service.js";
 import { StravaWebhookController } from "./strava.webhook.js";
@@ -19,6 +20,7 @@ export class StravaModule {
     return {
       module: StravaModule,
       imports: [
+        AuthModule,
         ridesModule,
         ThrottlerModule.forRootAsync({
           inject: [SERVER_CONFIG],

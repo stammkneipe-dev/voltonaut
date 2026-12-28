@@ -18,7 +18,13 @@ export type SubmittingDelivery = OwnedDelivery & {
 };
 
 export function parseDelivery(
-  row: Readonly<StravaTables["deliveries"]["$inferSelect"]>,
+  row: Readonly<{
+    deliveryId: string;
+    userId: string;
+    rideId: string;
+    authority: string;
+    progress: string;
+  }>,
 ): OwnedDelivery {
   const authority: unknown = JSON.parse(row.authority);
   const progress: unknown = JSON.parse(row.progress);

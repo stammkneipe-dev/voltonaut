@@ -1,7 +1,14 @@
 import { z } from "zod";
 
+export const STRAVA_HUB_OIDC_ISSUER = "https://auth.stammkneipe.dev";
+
 export type StravaConfig =
   | { readonly mode: "disabled" }
+  | {
+      readonly mode: "hub";
+      readonly hubUrl: string;
+      readonly hubSecret: string;
+    }
   | {
       readonly mode: "enabled";
       readonly clientId: string;
@@ -69,11 +76,66 @@ function webhookConfig(env: Readonly<Record<string, string | undefined>>) {
   };
 }
 
+function parseHubConfig(
+  env: Readonly<Record<string, string | undefined>>,
+  production: boolean,
+): Extract<StravaConfig, { mode: "hub" }> {
+  const rawUrl = env["STRAVA_HUB_URL"];
+  const rawSecret = env["STRAVA_HUB_SECRET"];
+
+  if (rawUrl === undefined || rawSecret === undefined)
+    throw new Error("config: Strava hub requires both STRAVA_HUB_URL and STRAVA_HUB_SECRET");
+
+  const hubUrl = z
+    .string()
+    .url()
+    .refine((value) => {
+      const url = new URL(value);
+
+      return (
+        url.origin === value &&
+        url.username === "" &&
+        url.password === "" &&
+        url.search === "" &&
+        url.hash === "" &&
+        (url.protocol === "https:" ||
+          (!production &&
+            url.protocol === "http:" &&
+            ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)))
+      );
+    })
+    .parse(rawUrl);
+
+  const hubSecret = z
+    .string()
+    .regex(/^[\u0021-\u007E]{32,4096}$/u)
+    .parse(rawSecret);
+
+  return { mode: "hub", hubUrl, hubSecret };
+}
+
+function hubForConfig(
+  env: Readonly<Record<string, string | undefined>>,
+  production: boolean,
+  mode: "disabled" | "enabled",
+): Extract<StravaConfig, { mode: "hub" }> | undefined {
+  if (env["STRAVA_HUB_URL"] === undefined && env["STRAVA_HUB_SECRET"] === undefined)
+    return undefined;
+
+  if (mode === "enabled")
+    throw new Error("config: Strava hub cannot be combined with direct provider mode");
+
+  return parseHubConfig(env, production);
+}
+
 export function parseStravaConfig(
   env: Readonly<Record<string, string | undefined>>,
   production: boolean,
 ): StravaConfig {
   const mode = z.enum(["disabled", "enabled"]).parse(env["STRAVA_MODE"] ?? "disabled");
+  const hub = hubForConfig(env, production, mode);
+
+  if (hub !== undefined) return hub;
 
   if (mode === "disabled") return { mode };
 

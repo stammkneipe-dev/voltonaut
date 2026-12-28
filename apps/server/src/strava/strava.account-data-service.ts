@@ -1,6 +1,9 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { AccountExport, StravaRevocationOutcome } from "@voltonaut/shared";
+import { SERVER_CONFIG } from "../config.module.js";
+import type { ServerConfig } from "../config.module.js";
 import { StravaAccountDataStore } from "./strava.account-data.js";
+import { StravaHubService } from "./strava.hub.js";
 import { StravaService } from "./strava.service.js";
 import { StravaStore } from "./strava.store.js";
 
@@ -13,11 +16,18 @@ export class StravaAccountDataService {
     @Inject(StravaAccountDataStore) private readonly data: Readonly<StravaAccountDataStore>,
     @Inject(StravaService)
     private readonly connection: Readonly<Pick<StravaService, "status" | "disconnect">>,
+    @Inject(StravaHubService) private readonly hub: Readonly<StravaHubService>,
+    @Inject(SERVER_CONFIG) private readonly config: ServerConfig,
   ) {}
 
-  public exportOwn(userId: string): AccountExport["strava"] {
+  public async exportOwn(userId: string): Promise<AccountExport["strava"]> {
+    const status =
+      this.config.strava.mode === "hub"
+        ? await this.hub.status(userId)
+        : this.connection.status(userId);
+
     return {
-      status: this.connection.status(userId),
+      status,
       deliveries: this.data.listDeliveries(userId).map((delivery) => ({
         deliveryId: delivery.deliveryId,
         rideId: delivery.rideId,
@@ -32,6 +42,8 @@ export class StravaAccountDataService {
    * gone and nothing could revoke it. Never throws; the deletion does not depend on Strava.
    */
   public async revokeBeforeDeletion(userId: string): Promise<StravaRevocationOutcome> {
+    if (this.config.strava.mode === "hub") return this.hub.revokeBeforeDeletion(userId);
+
     if (this.store.connection(userId) === undefined) return "not_connected";
 
     try {
