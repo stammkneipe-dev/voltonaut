@@ -101,6 +101,7 @@ export class StravaHubStore {
     userId: string,
     rideId: string,
     attemptId: string,
+    consent: StravaConsent,
     nowMs: number,
   ): SubmittingDelivery | undefined {
     return this.db.transaction(
@@ -108,7 +109,12 @@ export class StravaHubStore {
         this.recover(nowMs);
         const job = this.own(userId, rideId);
 
-        if (job?.progress.kind !== "queued") return undefined;
+        if (
+          job?.progress.kind !== "queued" ||
+          job.authority.kind !== "consented" ||
+          JSON.stringify(job.authority.consent) !== JSON.stringify(consent)
+        )
+          return undefined;
 
         const progress: StravaProgress = {
           kind: "submitting",

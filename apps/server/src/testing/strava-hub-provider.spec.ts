@@ -33,6 +33,7 @@ export interface StravaHubControl {
         readonly status: "connected";
         readonly athleteId: string;
         readonly accessExpiresAt: string;
+        readonly grantId: string;
       };
   statusHttp: number | null;
   authorizationUrl: string | null;

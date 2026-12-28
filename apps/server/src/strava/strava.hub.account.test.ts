@@ -67,6 +67,38 @@ it("still deletes local hub delivery state when hub revocation fails", async () 
   ).toEqual({ count: 0 });
 });
 
+it("reports not_connected on deletion when the hub is already disconnected", async () => {
+  const context = await connectedHub();
+
+  context.hub.control.status = { status: "disconnected" };
+
+  const deleted = await request(context.server)
+    .delete("/v1/me")
+    .set(bearer(context.owner.sessionToken))
+    .set("Origin", ORIGIN)
+    .send({ confirmation: context.owner.user.email })
+    .expect(200);
+
+  expect(deleted.body).toEqual({ stravaRevocation: "not_connected" });
+  expect(context.hub.requests.filter((item) => item.path === "/v1/disconnect")).toEqual([]);
+});
+
+it("reports failed on deletion when the hub status is unknown", async () => {
+  const context = await connectedHub();
+
+  context.hub.control.statusHttp = 503;
+
+  const deleted = await request(context.server)
+    .delete("/v1/me")
+    .set(bearer(context.owner.sessionToken))
+    .set("Origin", ORIGIN)
+    .send({ confirmation: context.owner.user.email })
+    .expect(200);
+
+  expect(deleted.body).toEqual({ stravaRevocation: "failed" });
+  expect(context.hub.requests.filter((item) => item.path === "/v1/disconnect")).toEqual([]);
+});
+
 it("disconnects through the hub and stops local exports without deleting records", async () => {
   const context = await connectedHub();
   const offer = await offerFor(context);

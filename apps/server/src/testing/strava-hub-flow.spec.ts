@@ -17,10 +17,17 @@ import {
 export const ORIGIN = "http://127.0.0.1:5197";
 export const SECRET = "hub-test-secret-0123456789abcdefghijklmnopqrstuvwxyz";
 export const CHANNEL = "00000000-0000-4000-8000-000000000001";
+export const GRANT_ID = "g".repeat(43);
+export const RECONNECTED_GRANT_ID = "r".repeat(43);
 export const SubjectBodySchema = z.object({ subject: z.string() }).strict();
 
 export const UploadBodySchema = z
-  .object({ subject: z.string(), exportId: z.string(), tcx: z.string() })
+  .object({
+    subject: z.string(),
+    exportId: z.string(),
+    tcx: z.string(),
+    grantId: z.string().regex(/^[A-Za-z0-9_-]{43}$/u),
+  })
   .strict();
 
 export const PollBodySchema = z.object({ subject: z.string(), uploadId: z.string() }).strict();
@@ -96,6 +103,7 @@ export async function connectedHub() {
     status: "connected",
     athleteId: "hub-athlete-7",
     accessExpiresAt: "2027-01-01T00:00:00.000Z",
+    grantId: GRANT_ID,
   };
 
   return context;
@@ -134,6 +142,21 @@ export async function offerFor(context: Readonly<HubContext>) {
     .expect(200);
 
   return OfferSchema.parse(bodyOf(response));
+}
+
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Test fixture exposes mutable hub and clock controls.
+export function seedQueuedDelivery(context: Readonly<HubContext>, consent: StravaConsent): void {
+  context.db.$client
+    .prepare(
+      "INSERT INTO strava_hub_deliveries (delivery_id, user_id, ride_id, authority, progress) VALUES (?, ?, ?, ?, ?)",
+    )
+    .run(
+      "00000000-0000-4000-8000-000000000088",
+      context.owner.user.id,
+      context.rideId,
+      JSON.stringify({ kind: "consented", consent, consentedAtMs: context.time.nowMs }),
+      JSON.stringify({ kind: "queued", notBeforeMs: context.time.nowMs }),
+    );
 }
 
 export function uploadRequest(

@@ -63,6 +63,12 @@ export type StravaDisconnectRequest = z.infer<typeof StravaDisconnectRequestSche
 const HashSchema = z.string().regex(/^[a-f0-9]{64}$/u);
 export const StravaRemoteIdSchema = z.string().regex(/^[1-9]\d{0,19}$/u);
 export const STRAVA_NOTICE_REVISION = "virtual-ride-1";
+export const STRAVA_HUB_NOTICE_REVISION = "stammkneipe-hub-1";
+
+export const StravaNoticeRevisionSchema = z.enum([
+  STRAVA_NOTICE_REVISION,
+  STRAVA_HUB_NOTICE_REVISION,
+]);
 
 export const StravaConsentSchema = z
   .object({
@@ -73,7 +79,7 @@ export const StravaConsentSchema = z
     connectionGeneration: z.string().min(1).max(64),
     athleteId: AthleteIdSchema,
     sourcePolicy: z.literal("declared_ble_v1"),
-    noticeRevision: z.literal(STRAVA_NOTICE_REVISION),
+    noticeRevision: StravaNoticeRevisionSchema,
   })
   .strict();
 

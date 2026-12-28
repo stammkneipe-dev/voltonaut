@@ -9,6 +9,7 @@ const HubStatusSchema = z.discriminatedUnion("status", [
       status: z.literal("connected"),
       athleteId: z.string().min(1).max(160),
       accessExpiresAt: z.string().datetime(),
+      grantId: z.string().regex(/^[A-Za-z0-9_-]{43}$/u),
     })
     .strict(),
 ]);
@@ -187,8 +188,13 @@ export class StravaHubClient {
     subject: string,
     exportId: string,
     tcx: string,
+    grantId: string,
   ): Promise<HubResult<HubUploadState>> {
-    return this.post("/v1/upload", JSON.stringify({ subject, exportId, tcx }), HubUploadSchema);
+    return this.post(
+      "/v1/upload",
+      JSON.stringify({ subject, exportId, tcx, grantId }),
+      HubUploadSchema,
+    );
   }
 
   public poll(subject: string, uploadId: string): Promise<HubResult<HubUploadState>> {

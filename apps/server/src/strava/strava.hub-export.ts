@@ -1,67 +1,32 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import {
-  STRAVA_NOTICE_REVISION,
+  STRAVA_HUB_NOTICE_REVISION,
   type StravaConsent,
   type StravaDelivery,
   type StravaProgress,
   type StravaRideView,
 } from "@voltonaut/shared";
 import { ApiError } from "../api-error.js";
-import { CLOCK } from "../config.module.js";
-import type { Clock } from "../config.module.js";
+import { CLOCK, type Clock } from "../config.module.js";
 import { RidesService, type OwnStravaSource } from "../rides/rides.service.js";
-import { StravaHubClient } from "./strava.hub-client.js";
-import type { HubErrorCode, HubUploadState } from "./strava.hub-client.js";
+import { StravaHubClient, type HubErrorCode, type HubUploadState } from "./strava.hub-client.js";
 import { StravaHubConnectionService } from "./strava.hub-connection.js";
+import {
+  POLL_INTERVAL_MS,
+  RETRY_MS,
+  generationFor,
+  pollIssue,
+  publicDelivery,
+  sameConsent,
+  sourceBlocked,
+  type DeferredIssue,
+  type OwnedDelivery,
+  type ProcessingProgress,
+  type ReadySource,
+  type SubmittingDelivery,
+} from "./strava.hub-export-helpers.js";
 import { StravaHubStore } from "./strava.hub-store.js";
-import type { OwnedDelivery, SubmittingDelivery } from "./strava.delivery-state.js";
-
-type ReadySource = Extract<OwnStravaSource, { readonly kind: "ready" }>;
-
-type BlockedView = Extract<StravaRideView, { readonly kind: "blocked" }>;
-
-type DeferredIssue = Extract<StravaProgress, { readonly kind: "processing" }>["issue"];
-
-const POLL_INTERVAL_MS = 3000;
-const RETRY_MS = 15_000;
-
-function generationFor(athleteId: string): string {
-  return `hub-${createHash("sha256").update(athleteId).digest("hex").slice(0, 48)}`;
-}
-
-function publicDelivery(delivery: OwnedDelivery): StravaDelivery {
-  return {
-    deliveryId: delivery.deliveryId,
-    rideId: delivery.rideId,
-    authority: delivery.authority,
-    progress: delivery.progress,
-  };
-}
-
-function sourceBlocked(
-  reason: Extract<OwnStravaSource, { readonly kind: "blocked" }>["reason"],
-): BlockedView {
-  return {
-    kind: "blocked",
-    reason:
-      reason === "policy_disabled"
-        ? "source_policy_disabled"
-        : reason === "window_blocked"
-          ? "window_source"
-          : "not_replayed",
-  };
-}
-
-function pollIssue(error: HubErrorCode): DeferredIssue {
-  if (error === "disconnected") return "authorization";
-
-  if (error === "rate_limit") return "rate_limit";
-
-  if (["invalid", "unauthorized", "forbidden", "protocol"].includes(error)) return "protocol";
-
-  return "network";
-}
 
 /** Hub-mode explicit export flow; token custody stays inside the hub. */
 @Injectable()
@@ -83,11 +48,11 @@ export class StravaHubExportService {
     const source = this.source(userId, rideId);
 
     if (source.kind === "blocked") return sourceBlocked(source.reason);
-    const status = await this.connection.status(userId);
+    const state = await this.connection.state(userId);
 
-    if (status.status === "disabled") return { kind: "blocked", reason: "connection_disabled" };
+    if (state.kind === "disabled") return { kind: "blocked", reason: "connection_disabled" };
 
-    if (status.status !== "connected") return { kind: "blocked", reason: "connection_missing" };
+    if (state.kind !== "connected") return { kind: "blocked", reason: "connection_missing" };
 
     return {
       kind: "offer",
@@ -97,10 +62,10 @@ export class StravaHubExportService {
         payloadHash: source.payloadHash,
         exportHash: source.exportHash,
         exportVersion: source.exportVersion,
-        connectionGeneration: generationFor(status.athleteId),
-        athleteId: status.athleteId,
+        connectionGeneration: generationFor(state.grantId),
+        athleteId: state.athleteId,
         sourcePolicy: source.policy,
-        noticeRevision: STRAVA_NOTICE_REVISION,
+        noticeRevision: STRAVA_HUB_NOTICE_REVISION,
       },
     };
   }
@@ -127,24 +92,40 @@ export class StravaHubExportService {
     this.store.recover(nowMs);
     const existing = this.store.own(userId, rideId);
 
-    if (existing !== undefined) {
-      if (existing.progress.kind !== "queued" || source.kind !== "ready")
-        return publicDelivery(existing);
-
-      return publicDelivery(await this.submit(userId, existing, source));
-    }
+    if (existing !== undefined)
+      return publicDelivery(await this.existingRequest(userId, existing, source, consent));
 
     if (source.kind !== "ready")
       throw new ApiError(409, "strava_connection_conflict", "reload the upload offer");
     const offer = await this.offer(userId, rideId);
 
-    if (offer.kind !== "offer" || JSON.stringify(offer.consent) !== JSON.stringify(consent))
+    if (offer.kind !== "offer" || !sameConsent(offer.consent, consent))
       throw new ApiError(409, "strava_connection_conflict", "reload the upload offer");
     const job = this.store.enqueue(userId, consent, nowMs);
 
-    if (job.progress.kind !== "queued") return publicDelivery(job);
+    if (job.authority.kind !== "consented" || job.progress.kind !== "queued")
+      return publicDelivery(job);
 
-    return publicDelivery(await this.submit(userId, job, source));
+    return publicDelivery(await this.submit(userId, job, source, offer.consent));
+  }
+
+  private async existingRequest(
+    userId: string,
+    existing: OwnedDelivery,
+    source: OwnStravaSource,
+    consent: StravaConsent,
+  ): Promise<OwnedDelivery> {
+    if (existing.authority.kind !== "consented" || existing.progress.kind !== "queued")
+      return existing;
+
+    if (source.kind !== "ready" || !sameConsent(existing.authority.consent, consent))
+      throw new ApiError(409, "strava_connection_conflict", "reload the upload offer");
+    const offer = await this.offer(userId, existing.rideId);
+
+    if (offer.kind !== "offer" || !sameConsent(offer.consent, consent))
+      throw new ApiError(409, "strava_connection_conflict", "reload the upload offer");
+
+    return this.submit(userId, existing, source, offer.consent);
   }
 
   private finish(claimed: OwnedDelivery, progress: StravaProgress): OwnedDelivery {
@@ -158,15 +139,43 @@ export class StravaHubExportService {
     userId: string,
     job: OwnedDelivery,
     source: ReadySource,
+    consent: StravaConsent,
   ): Promise<OwnedDelivery> {
-    const claimed = this.store.beginSubmit(userId, job.rideId, randomUUID(), this.clock.nowMs());
+    const claimed = this.store.beginSubmit(
+      userId,
+      job.rideId,
+      randomUUID(),
+      consent,
+      this.clock.nowMs(),
+    );
 
     if (claimed === undefined) return this.store.own(userId, job.rideId) ?? job;
     const subject = this.connection.subject(userId);
 
     if (subject === undefined)
       return this.finish(claimed, { kind: "submission_rejected", reason: "authorization" });
-    const result = await this.client.upload(subject, claimed.rideId, source.tcx);
+    const state = await this.connection.state(userId);
+
+    if (
+      state.kind !== "connected" ||
+      state.athleteId !== consent.athleteId ||
+      generationFor(state.grantId) !== consent.connectionGeneration
+    )
+      return this.finish(claimed, { kind: "submission_rejected", reason: "authorization" });
+    const latest = this.store.own(userId, claimed.rideId);
+
+    if (latest === undefined) return claimed;
+
+    if (
+      latest.authority.kind !== "consented" ||
+      latest.progress.kind !== "submitting" ||
+      latest.progress.attemptId !== claimed.progress.attemptId
+    )
+      return latest.progress.kind === "submitting" &&
+        latest.progress.attemptId === claimed.progress.attemptId
+        ? this.finish(latest, { kind: "submission_rejected", reason: "authorization" })
+        : latest;
+    const result = await this.client.upload(subject, claimed.rideId, source.tcx, state.grantId);
 
     if (!result.ok) return this.submitFailure(claimed, result.error);
 
@@ -217,7 +226,7 @@ export class StravaHubExportService {
 
   private deferred(
     job: OwnedDelivery,
-    progress: Extract<StravaProgress, { readonly kind: "processing" }>,
+    progress: ProcessingProgress,
     delayMs: number,
     issue: DeferredIssue,
   ): OwnedDelivery {
@@ -232,7 +241,7 @@ export class StravaHubExportService {
 
   private pollObserved(
     job: OwnedDelivery,
-    progress: Extract<StravaProgress, { readonly kind: "processing" }>,
+    progress: ProcessingProgress,
     state: HubUploadState,
   ): OwnedDelivery {
     if (state.status === "processing")

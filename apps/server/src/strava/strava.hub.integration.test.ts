@@ -1,6 +1,7 @@
 import request from "supertest";
 import { expect, it } from "vitest";
 import {
+  STRAVA_HUB_NOTICE_REVISION,
   StravaDeliverySchema,
   StravaRideViewSchema,
   StravaStartResponseSchema,
@@ -8,6 +9,7 @@ import {
 } from "@voltonaut/shared";
 import {
   CHANNEL,
+  GRANT_ID,
   ORIGIN,
   PollBodySchema,
   SECRET,
@@ -82,6 +84,7 @@ it("uses the exact server-side Ory subject for status, start and status refresh"
     status: "connected",
     athleteId: "hub-athlete-7",
     accessExpiresAt: "2027-01-01T00:00:00.000Z",
+    grantId: GRANT_ID,
   };
 
   const connected = await request(server)
@@ -103,6 +106,8 @@ it("offers and requires explicit consent before exactly one upload", async () =>
   const { hub, rideId } = context;
 
   expect(offer.consent.athleteId).toBe("hub-athlete-7");
+  expect(offer.consent.connectionGeneration).toBe(`hub-${GRANT_ID}`);
+  expect(offer.consent.noticeRevision).toBe(STRAVA_HUB_NOTICE_REVISION);
   await uploadRequest(context, { ...offer.consent, payloadHash: "f".repeat(64) }).expect(409);
   expect(hub.uploadCalls()).toBe(0);
   hub.control.upload = { status: "processing", uploadId: "hub-upload-xyz" };
@@ -119,6 +124,7 @@ it("offers and requires explicit consent before exactly one upload", async () =>
   expect(upload.subject).toBe("ory-owner-subject");
   expect(upload.exportId).toBe(rideId);
   expect(upload.tcx).toContain("<TrainingCenterDatabase");
+  expect(upload.grantId).toBe(GRANT_ID);
 });
 
 it("polls to delivery after the interval and never uploads twice", async () => {

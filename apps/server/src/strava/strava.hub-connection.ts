@@ -23,6 +23,16 @@ function hubFailure(error: HubErrorCode): never {
   throw new ApiError(502, "internal_error", "Strava hub unavailable");
 }
 
+export type HubConnectionState =
+  | { readonly kind: "disabled" }
+  | { readonly kind: "disconnected" }
+  | {
+      readonly kind: "connected";
+      readonly athleteId: string;
+      readonly accessExpiresAt: string;
+      readonly grantId: string;
+    };
+
 /** Hub-mode connection lifecycle; the hub keeps all OAuth tokens. */
 @Injectable()
 export class StravaHubConnectionService {
@@ -48,25 +58,38 @@ export class StravaHubConnectionService {
     return subject;
   }
 
-  public async status(userId: string): Promise<StravaStatus> {
+  public async state(userId: string): Promise<HubConnectionState> {
     const subject = this.subject(userId);
 
-    if (subject === undefined) return { status: "disabled" };
+    if (subject === undefined) return { kind: "disabled" };
     const result = await this.client.status(subject);
 
     if (!result.ok) {
-      if (result.error === "disconnected") return { status: "disconnected" };
+      if (result.error === "disconnected") return { kind: "disconnected" };
 
       return hubFailure(result.error);
     }
 
-    if (result.value.status === "disconnected") return { status: "disconnected" };
+    if (result.value.status === "disconnected") return { kind: "disconnected" };
+
+    return {
+      kind: "connected",
+      athleteId: result.value.athleteId,
+      accessExpiresAt: result.value.accessExpiresAt,
+      grantId: result.value.grantId,
+    };
+  }
+
+  public async status(userId: string): Promise<StravaStatus> {
+    const state = await this.state(userId);
+
+    if (state.kind !== "connected") return { status: state.kind };
 
     return {
       status: "connected",
-      athleteId: result.value.athleteId,
+      athleteId: state.athleteId,
       scope: "activity:write",
-      accessExpiresAt: result.value.accessExpiresAt,
+      accessExpiresAt: state.accessExpiresAt,
     };
   }
 
@@ -102,6 +125,11 @@ export class StravaHubConnectionService {
     if (subject === undefined) return "not_connected";
 
     try {
+      const current = await this.client.status(subject);
+
+      if (!current.ok) return "failed";
+
+      if (current.value.status === "disconnected") return "not_connected";
       const result = await this.client.disconnect(subject);
 
       if (!result.ok) return "failed";
