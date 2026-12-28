@@ -36,6 +36,7 @@ export interface StravaHubControl {
         readonly grantId: string;
       };
   statusHttp: number | null;
+  statusHttpAfter: number | null;
   authorizationUrl: string | null;
   startHttp: number | null;
   disconnectHttp: number | null;
@@ -49,6 +50,7 @@ export class LocalStravaHub {
   public readonly control: StravaHubControl = {
     status: { status: "disconnected" },
     statusHttp: null,
+    statusHttpAfter: null,
     authorizationUrl: null,
     startHttp: null,
     disconnectHttp: null,
@@ -60,6 +62,7 @@ export class LocalStravaHub {
   public readonly requests: HubRequestRecord[] = [];
   public origin = "";
   private readonly secret: string;
+  private statusCalls = 0;
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Node provides mutable HTTP handles to this adapter.
   private readonly server = createServer((req, res) => {
     this.handle(req, res).catch(() => {
@@ -116,11 +119,19 @@ export class LocalStravaHub {
 
   private respond(res: ProviderResponse, path: string): void {
     switch (path) {
-      case "/v1/status":
-        if (!this.replyHttp(res, this.control.statusHttp ?? 200))
-          this.reply(res, JSON.stringify(this.control.status));
+      case "/v1/status": {
+        this.statusCalls += 1;
+
+        const afterFailure =
+          this.control.statusHttpAfter !== null && this.statusCalls > this.control.statusHttpAfter;
+
+        const http = this.control.statusHttp ?? (afterFailure ? 503 : 200);
+
+        if (!this.replyHttp(res, http)) this.reply(res, JSON.stringify(this.control.status));
 
         return;
+      }
+
       case "/v1/start":
         if (!this.replyHttp(res, this.control.startHttp ?? 200))
           this.reply(

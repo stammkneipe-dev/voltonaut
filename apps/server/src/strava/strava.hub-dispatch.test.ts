@@ -59,6 +59,27 @@ it("refuses a queued dispatch after reconnect changes the grant", async () => {
   expect(context.hub.uploadCalls()).toBe(0);
 });
 
+it("leaves a queued row retryable when hub status fails before any upload attempt", async () => {
+  const context = await connectedHub();
+  const offer = await offerFor(context);
+
+  seedQueuedDelivery(context, offer.consent);
+  context.hub.control.statusHttpAfter = 2;
+  await uploadRequest(context, offer.consent).expect(502);
+
+  const stored = context.db.$client
+    .prepare(
+      "SELECT json_extract(progress,'$.kind') AS progress, json_extract(authority,'$.kind') AS authority FROM strava_hub_deliveries WHERE ride_id = ?",
+    )
+    .get(context.rideId);
+
+  expect(stored).toEqual({ progress: "queued", authority: "consented" });
+  expect(context.hub.uploadCalls()).toBe(0);
+  context.hub.control.statusHttpAfter = null;
+  await uploadRequest(context, offer.consent).expect(200);
+  expect(context.hub.uploadCalls()).toBe(1);
+});
+
 it("ties connectionGeneration to grantId and sends the checked grantId", async () => {
   const context = await connectedHub();
   const offer = await offerFor(context);

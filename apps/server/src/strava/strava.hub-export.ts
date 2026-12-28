@@ -141,6 +141,19 @@ export class StravaHubExportService {
     source: ReadySource,
     consent: StravaConsent,
   ): Promise<OwnedDelivery> {
+    const subject = this.connection.subject(userId);
+
+    if (subject === undefined)
+      return this.finish(job, { kind: "submission_rejected", reason: "authorization" });
+    const state = await this.connection.state(userId);
+
+    if (
+      state.kind !== "connected" ||
+      state.athleteId !== consent.athleteId ||
+      generationFor(state.grantId) !== consent.connectionGeneration
+    )
+      return this.finish(job, { kind: "submission_rejected", reason: "authorization" });
+
     const claimed = this.store.beginSubmit(
       userId,
       job.rideId,
@@ -150,31 +163,6 @@ export class StravaHubExportService {
     );
 
     if (claimed === undefined) return this.store.own(userId, job.rideId) ?? job;
-    const subject = this.connection.subject(userId);
-
-    if (subject === undefined)
-      return this.finish(claimed, { kind: "submission_rejected", reason: "authorization" });
-    const state = await this.connection.state(userId);
-
-    if (
-      state.kind !== "connected" ||
-      state.athleteId !== consent.athleteId ||
-      generationFor(state.grantId) !== consent.connectionGeneration
-    )
-      return this.finish(claimed, { kind: "submission_rejected", reason: "authorization" });
-    const latest = this.store.own(userId, claimed.rideId);
-
-    if (latest === undefined) return claimed;
-
-    if (
-      latest.authority.kind !== "consented" ||
-      latest.progress.kind !== "submitting" ||
-      latest.progress.attemptId !== claimed.progress.attemptId
-    )
-      return latest.progress.kind === "submitting" &&
-        latest.progress.attemptId === claimed.progress.attemptId
-        ? this.finish(latest, { kind: "submission_rejected", reason: "authorization" })
-        : latest;
     const result = await this.client.upload(subject, claimed.rideId, source.tcx, state.grantId);
 
     if (!result.ok) return this.submitFailure(claimed, result.error);
