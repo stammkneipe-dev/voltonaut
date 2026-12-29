@@ -44,6 +44,7 @@ it("creates owned tables, enforces foreign keys and closes on Nest shutdown", as
       "sessions",
       "strava_connections",
       "strava_deliveries",
+      "strava_hub_deliveries",
       "strava_rate_budget",
       "strava_transactions",
       "users",

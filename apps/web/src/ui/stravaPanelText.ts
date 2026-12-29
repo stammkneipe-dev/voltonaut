@@ -1,4 +1,15 @@
-import type { StravaDelivery } from "@voltonaut/shared";
+import { STRAVA_HUB_NOTICE_REVISION } from "@voltonaut/shared";
+import type { StravaConsent, StravaDelivery } from "@voltonaut/shared";
+
+const LEGACY_NOTICE =
+  "Übertragen werden Zeit, Leistung, Kadenz, optional Puls und virtuelle Distanz als stationäre VirtualRide-Fahrt. BLE ist eine Client-Selbstauskunft, kein Hardwareattest. Strava erhält die Anforderung nur für mich; tatsächliche Sichtbarkeit und Klassifikation sind noch nicht am echten Anbieter geprüft.";
+
+const HUB_NOTICE =
+  "Übertragen werden Zeit, Leistung, Kadenz, optional Puls und virtuelle Distanz als stationäre VirtualRide-Fahrt. BLE ist eine Client-Selbstauskunft, kein Hardwareattest. Für den gemeinsamen Versand verbindet der Stammkneipe-Hub das Strava-Konto und übergibt die Fahrt an Strava; Stammkneipe verarbeitet dazu den Ory-Subject, die Fahrtdaten und die Strava-Autorisierung. Voltonaut speichert keine Strava-Tokens. Strava erhält die Anforderung nur für mich; tatsächliche Sichtbarkeit und Klassifikation sind noch nicht am echten Anbieter geprüft.";
+
+export function stravaConsentNotice(revision: StravaConsent["noticeRevision"]): string {
+  return revision === STRAVA_HUB_NOTICE_REVISION ? HUB_NOTICE : LEGACY_NOTICE;
+}
 
 export function text(value: string): HTMLParagraphElement {
   const node = document.createElement("p");

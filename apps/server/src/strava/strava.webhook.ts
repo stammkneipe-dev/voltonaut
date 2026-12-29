@@ -60,7 +60,7 @@ export class StravaWebhookController {
   @Get()
   @Header("Cache-Control", "no-store")
   public challenge(@Req() req: { readonly originalUrl: string }) {
-    if (this.config.strava.mode === "disabled") throw new ApiError(404, "not_found", "not found");
+    if (this.config.strava.mode !== "enabled") throw new ApiError(404, "not_found", "not found");
 
     return webhookChallenge(req.originalUrl, this.config.strava.webhook.verifyToken);
   }
@@ -72,7 +72,7 @@ export class StravaWebhookController {
     @Body() body: Readonly<StravaWebhookEvent>,
     @Req() req: { readonly headers: { readonly "content-type"?: string } },
   ): void {
-    if (this.config.strava.mode === "disabled") throw new ApiError(404, "not_found", "not found");
+    if (this.config.strava.mode !== "enabled") throw new ApiError(404, "not_found", "not found");
 
     if (req.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() !== "application/json")
       throw new ApiError(415, "unsupported_media_type", "JSON required");

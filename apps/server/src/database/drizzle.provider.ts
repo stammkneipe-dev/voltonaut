@@ -49,6 +49,14 @@ export function createDatabase(config: ServerConfig): ServerDatabase {
 
     migrate(db, { migrationsFolder: resolveMigrationsFolder(config.database.migrationsDir) });
 
+    if (
+      config.strava.mode === "hub" &&
+      client.prepare("SELECT 1 FROM strava_connections LIMIT 1").get() !== undefined
+    )
+      throw new Error(
+        "config: Strava hub startup refuses existing legacy strava_connections data; no rows were deleted",
+      );
+
     return db;
   } catch (error) {
     client.close();

@@ -109,6 +109,7 @@ export default defineConfig({
         ble: "debug/ble.html",
         stravaBridge: "strava/bridge/index.html",
         stravaFinish: "strava/finish/index.html",
+        stravaHub: "strava/hub/index.html",
         [SERVICE_WORKER_ENTRY]: "src/pwa/serviceWorker.ts",
       },
       output: {

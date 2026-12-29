@@ -15,6 +15,7 @@ export class StravaFixture {
   readonly uploads: string[] = [];
   readonly opens: string[] = [];
   readonly pending = deferred<StravaStatus>();
+  #hubListener: (() => void) | undefined;
   #hold = false;
   #absent = false;
   #listener: Parameters<StravaChannel["listen"]>[0] | undefined;
@@ -34,6 +35,9 @@ export class StravaFixture {
   absent(): void {
     this.#absent = true;
   }
+  triggerHubFinished(): void {
+    this.#hubListener?.();
+  }
   message(type: "ready" | "finish", channel = channelId): void {
     this.#listener?.(
       type === "ready"
@@ -47,6 +51,13 @@ export class StravaFixture {
       uuid: () => channelId,
       open: (path) => {
         this.opens.push(path);
+      },
+      onHubFinished: (listener) => {
+        this.#hubListener = listener;
+
+        return () => {
+          this.#hubListener = undefined;
+        };
       },
       channel: () => {
         if (this.#absent) throw new Error("denied");

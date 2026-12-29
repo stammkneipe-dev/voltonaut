@@ -122,6 +122,7 @@ export class StravaDeliveryFixture {
       open: (path) => {
         this.opens.push(path);
       },
+      onHubFinished: () => () => {},
       channel: () => ({
         send: (message) => {
           this.sent.push(message);

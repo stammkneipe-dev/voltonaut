@@ -1,4 +1,4 @@
-import { StravaBridgeMessageSchema } from "@voltonaut/shared";
+import { StravaBridgeMessageSchema, StravaHubFinishedMessageSchema } from "@voltonaut/shared";
 import type { LeaseBinding } from "./apiRoute.js";
 import type { StravaPort } from "./stravaPort.js";
 import { stravaAuthorizationUrl } from "./stravaAuthorizationUrl.js";
@@ -19,6 +19,7 @@ export interface StravaPopup {
   readonly open: (path: string) => void;
   readonly uuid: () => string;
   readonly origin: string;
+  readonly onHubFinished: (listener: () => void) => () => void;
 }
 
 interface FlowOptions {
@@ -172,6 +173,22 @@ export function connectStrava(
 export function browserStravaPopup(): StravaPopup {
   return {
     origin: window.location.origin,
+    onHubFinished: (listener) => {
+      if (typeof BroadcastChannel === "undefined") return () => {};
+
+      const channel = new BroadcastChannel("voltonaut-strava-hub-finished");
+
+      const handler = (event: { readonly data: unknown }) => {
+        if (StravaHubFinishedMessageSchema.safeParse(event.data).success) listener();
+      };
+
+      channel.addEventListener("message", handler);
+
+      return () => {
+        channel.removeEventListener("message", handler);
+        channel.close();
+      };
+    },
     uuid: () => crypto.randomUUID(),
     open: (path) => {
       window.open(path, "_blank", "noopener,noreferrer");

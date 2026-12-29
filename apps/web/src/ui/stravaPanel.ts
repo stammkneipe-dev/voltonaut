@@ -3,7 +3,7 @@ import type { AccountSync } from "../sync/accountSync.js";
 import type { AccountDataView } from "../sync/accountDataView.js";
 import type { StravaSync, StravaView } from "../sync/stravaSync.js";
 import { busyButton, button } from "./button.js";
-import { stravaDeliveryText, text } from "./stravaPanelText.js";
+import { stravaConsentNotice, stravaDeliveryText, text } from "./stravaPanelText.js";
 
 type AccountView = Extract<StravaView, { readonly kind: "account" }>;
 
@@ -58,11 +58,7 @@ function appendConsent(
       `Zielathlet ${offer.consent.athleteId}. Fahrt ${offer.consent.rideId}. Exportversion ${offer.consent.exportVersion}.`,
     ),
   );
-  host.append(
-    text(
-      "Übertragen werden Zeit, Leistung, Kadenz, optional Puls und virtuelle Distanz als stationäre VirtualRide-Fahrt. BLE ist eine Client-Selbstauskunft, kein Hardwareattest. Strava erhält die Anforderung nur für mich; tatsächliche Sichtbarkeit und Klassifikation sind noch nicht am echten Anbieter geprüft.",
-    ),
-  );
+  host.append(text(stravaConsentNotice(offer.consent.noticeRevision)));
   const label = document.createElement("label");
   const checkbox = document.createElement("input");
   checkbox.type = "checkbox";

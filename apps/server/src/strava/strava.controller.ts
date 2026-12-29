@@ -42,6 +42,7 @@ import {
 import { StravaService } from "./strava.service.js";
 import { StravaOriginGuard } from "./strava.browser.js";
 import { StravaDeliveryService } from "./strava.delivery.js";
+import { StravaHubService } from "./strava.hub.js";
 
 interface StravaResponse {
   readonly setHeader: (name: string, value: string) => void;
@@ -56,6 +57,7 @@ export class StravaController {
   public constructor(
     @Inject(StravaService) private readonly strava: Readonly<StravaService>,
     @Inject(StravaDeliveryService) private readonly deliveries: Readonly<StravaDeliveryService>,
+    @Inject(StravaHubService) private readonly hub: Readonly<StravaHubService>,
   ) {}
 
   @Get("rides/:rideId")
@@ -63,8 +65,10 @@ export class StravaController {
   public ride(
     @CurrentSession() session: SessionPrincipal,
     @Param("rideId", new ZodValidationPipe(RideIdSchema)) rideId: string,
-  ): StravaRideView {
-    return this.deliveries.view(session.userId, rideId);
+  ): Promise<StravaRideView> | StravaRideView {
+    return this.strava.isHub()
+      ? this.hub.view(session.userId, rideId)
+      : this.deliveries.view(session.userId, rideId);
   }
 
   @Post("rides/:rideId")
@@ -75,14 +79,18 @@ export class StravaController {
     @CurrentSession() session: SessionPrincipal,
     @Param("rideId", new ZodValidationPipe(RideIdSchema)) rideId: string,
     @Body(new ZodValidationPipe(StravaUploadRequestSchema)) body: StravaUploadRequest,
-  ): StravaDelivery {
-    return this.deliveries.request(session.userId, rideId, body.consent);
+  ): Promise<StravaDelivery> | StravaDelivery {
+    return this.strava.isHub()
+      ? this.hub.request(session.userId, rideId, body.consent)
+      : this.deliveries.request(session.userId, rideId, body.consent);
   }
 
   @Get("connection")
   @Header("Cache-Control", "no-store")
-  public status(@CurrentSession() session: SessionPrincipal): StravaStatus {
-    return this.strava.status(session.userId);
+  public status(@CurrentSession() session: SessionPrincipal): Promise<StravaStatus> | StravaStatus {
+    return this.strava.isHub()
+      ? this.hub.status(session.userId)
+      : this.strava.status(session.userId);
   }
 
   @Post("connect-start")
@@ -94,7 +102,9 @@ export class StravaController {
     @CurrentSession() session: SessionPrincipal,
     @Body(new ZodValidationPipe(StravaStartRequestSchema)) body: StravaStartRequest,
     @Res({ passthrough: true }) res: StravaResponse,
-  ): StravaStartResponse {
+  ): Promise<StravaStartResponse> | StravaStartResponse {
+    if (this.strava.isHub()) return this.hub.start(session.userId, body.channel);
+
     const result = this.strava.start(session.userId, body.channel);
     res.setHeader("Set-Cookie", result.cookie);
 
@@ -133,6 +143,8 @@ export class StravaController {
     @CurrentSession() session: SessionPrincipal,
     @Body(new ZodValidationPipe(StravaDisconnectRequestSchema)) _body: StravaDisconnectRequest,
   ): Promise<StravaStatus> {
-    return this.strava.disconnect(session.userId);
+    return this.strava.isHub()
+      ? this.hub.disconnect(session.userId)
+      : this.strava.disconnect(session.userId);
   }
 }

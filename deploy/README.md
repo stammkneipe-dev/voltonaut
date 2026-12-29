@@ -70,6 +70,18 @@ Der Server kennt nur noch `OIDC_PROVIDERS` und `OIDC_<ID>_*` (siehe `deploy.env.
 
 **Rückweg:** `bash deploy.sh rollback` startet den vorigen Release mit seiner gespeicherten Konfiguration; die aktuelle `deploy.env` bleibt unverändert. Ohne Snapshot (Schritt 3 ausgelassen) startet ein Release vor ADR-026 mit der neuen Datei nicht; dann `deploy.env.legacy` und die `deploy/`-Dateien jenes Commits zurückspielen. Secrets für authentik nur nach gesonderter Freigabe.
 
+## Zusätzliche Ory-Anmeldung
+
+Die Ory-Anmeldung läuft über den vorhandenen generischen OIDC-Anbieter `ory`. Ihre Einstellungen liegen getrennt von der provisionierten `deploy.env` in `/srv/voltonaut/auth.env` (Modus `600`) neben `AUTH_TOMBSTONE_HMAC_KEY`:
+
+- `OIDC_ORY_DISPLAY_NAME` (optional, Standard `ory`)
+- `OIDC_ORY_ISSUER=https://auth.stammkneipe.dev` (exakt, ohne abschließenden Slash)
+- `OIDC_ORY_CLIENT_ID`, `OIDC_ORY_CLIENT_SECRET`
+- `OIDC_ORY_REDIRECT_URI=https://api.voltonaut.stammkneipe.dev/v1/auth/oidc/ory/callback`
+- optional `OIDC_ORY_SCOPES` (Standard `openid email`), `OIDC_ORY_REQUIRE_EMAIL_VERIFIED`, `OIDC_ORY_ID_TOKEN_ALG`
+
+`compose.yaml` reicht `auth.env` per `env_file` an den Server durch; die `OIDC_ORY_*`-Werte müssen deshalb nicht in `deploy.env` dupliziert werden. In `deploy.env` wird nur die Providerliste erweitert: `OIDC_PROVIDERS=cloudflare,ory`. Der Callbackpfad `/v1/auth/oidc/ory/callback` muss beim OIDC-Client exakt registriert sein. Keine Secrets in Repository, Logs oder Befehlsargumente schreiben; `check-config` prüft die vollständige Konfiguration vor dem Umschalten.
+
 ## Standarddeploy ohne Backup
 
 `compose.yaml` startet nur `server`. Er hat keine öffentliche Host-Portbindung, tritt dem vorhandenen Traefik-Netz bei und verwendet ein persistentes SQLite-Volume. Node läuft als UID/GID `1000:1000`. Die Anwendung erzeugt und migriert ihre eigene Datenbank mit WAL und Fremdschlüsseln. Lokale Fake-Daten werden nicht nach Produktion übernommen.

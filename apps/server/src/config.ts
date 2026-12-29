@@ -229,7 +229,7 @@ function stravaForBrowser(
   const strava = parseStravaConfig(env, environment === "production");
 
   if (
-    strava.mode === "enabled" &&
+    strava.mode !== "disabled" &&
     (!safeOidcUrl(browser.clientOrigin, environment !== "production") ||
       browser.cors.origins.length !== 1 ||
       browser.cors.origins[0] !== browser.clientOrigin)

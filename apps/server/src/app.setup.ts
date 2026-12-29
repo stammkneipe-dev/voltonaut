@@ -51,7 +51,7 @@ export function setupHttp(app: HttpSetupApp, config: ServerConfig): void {
     allowedHeaders: ["Authorization", "Content-Type", "Content-Encoding"],
     // The web client lives on another origin; without this it cannot read the 429 wait (#157).
     exposedHeaders: ["Retry-After"],
-    credentials: config.auth.mode === "oidc" || config.strava.mode === "enabled",
+    credentials: config.auth.mode === "oidc" || config.strava.mode !== "disabled",
   });
 
   const express = app.getHttpAdapter().getInstance();

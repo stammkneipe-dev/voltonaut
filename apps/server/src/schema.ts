@@ -27,4 +27,5 @@ export const stravaTables = createStravaTables(users.id);
 export const stravaTransactions = stravaTables.transactions;
 export const stravaConnections = stravaTables.connections;
 export const stravaDeliveries = stravaTables.deliveries;
+export const stravaHubDeliveries = stravaTables.hubDeliveries;
 export const stravaRateBudget = stravaTables.rateBudget;

@@ -18,13 +18,26 @@ export class StravaAccountDataStore {
   ) {}
 
   public listDeliveries(userId: string): readonly OwnedDelivery[] {
-    return this.db
+    const legacy = this.db
       .select()
       .from(this.tables.deliveries)
       .where(eq(this.tables.deliveries.userId, userId))
       .orderBy(asc(this.tables.deliveries.rideId))
       .all()
       .map((row) => parseDelivery(row));
+
+    const hub = this.db
+      .select()
+      .from(this.tables.hubDeliveries)
+      .where(eq(this.tables.hubDeliveries.userId, userId))
+      .orderBy(asc(this.tables.hubDeliveries.rideId))
+      .all()
+      .map((row) => parseDelivery(row));
+
+    return [...legacy, ...hub].toSorted(
+      (left, right) =>
+        left.rideId.localeCompare(right.rideId) || left.deliveryId.localeCompare(right.deliveryId),
+    );
   }
 
   public deleteOwn(userId: string): void {
@@ -33,6 +46,10 @@ export class StravaAccountDataStore {
         this.db
           .delete(this.tables.deliveries)
           .where(eq(this.tables.deliveries.userId, userId))
+          .run();
+        this.db
+          .delete(this.tables.hubDeliveries)
+          .where(eq(this.tables.hubDeliveries.userId, userId))
           .run();
       },
       { behavior: "immediate" },

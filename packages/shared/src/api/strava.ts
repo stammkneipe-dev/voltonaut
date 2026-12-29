@@ -13,6 +13,8 @@ const EmptyStatus = (
     | "revocation_pending",
 ) => z.object({ status: z.literal(status) }).strict();
 
+const AthleteIdSchema = z.string().min(1).max(160);
+
 export const StravaStatusSchema = z.union([
   EmptyStatus("disabled"),
   EmptyStatus("registration_required"),
@@ -27,7 +29,7 @@ export const StravaStatusSchema = z.union([
   z
     .object({
       status: z.literal("connected"),
-      athleteId: z.string().regex(/^[1-9]\d*$/u),
+      athleteId: AthleteIdSchema,
       scope: z.literal("activity:write"),
       accessExpiresAt: z.string().datetime(),
     })
@@ -61,6 +63,12 @@ export type StravaDisconnectRequest = z.infer<typeof StravaDisconnectRequestSche
 const HashSchema = z.string().regex(/^[a-f0-9]{64}$/u);
 export const StravaRemoteIdSchema = z.string().regex(/^[1-9]\d{0,19}$/u);
 export const STRAVA_NOTICE_REVISION = "virtual-ride-1";
+export const STRAVA_HUB_NOTICE_REVISION = "stammkneipe-hub-1";
+
+export const StravaNoticeRevisionSchema = z.enum([
+  STRAVA_NOTICE_REVISION,
+  STRAVA_HUB_NOTICE_REVISION,
+]);
 
 export const StravaConsentSchema = z
   .object({
@@ -69,15 +77,15 @@ export const StravaConsentSchema = z
     exportHash: HashSchema,
     exportVersion: z.literal("tcx-1"),
     connectionGeneration: z.string().min(1).max(64),
-    athleteId: StravaRemoteIdSchema,
+    athleteId: AthleteIdSchema,
     sourcePolicy: z.literal("declared_ble_v1"),
-    noticeRevision: z.literal(STRAVA_NOTICE_REVISION),
+    noticeRevision: StravaNoticeRevisionSchema,
   })
   .strict();
 
 const StravaReceiptSchema = z
   .object({
-    uploadId: StravaRemoteIdSchema,
+    uploadId: z.string().min(1).max(160),
     externalId: z.string().regex(/^voltonaut-[a-f0-9-]{36}\.tcx$/u),
   })
   .strict();
@@ -116,7 +124,7 @@ export const StravaProgressSchema = z.discriminatedUnion("kind", [
     .object({
       kind: z.literal("delivered"),
       receipt: StravaReceiptSchema,
-      activityId: StravaRemoteIdSchema,
+      activityId: z.string().min(1).max(160),
       confirmedAtMs: TimeSchema,
     })
     .strict(),
@@ -195,6 +203,10 @@ export const StravaRideViewSchema = z.discriminatedUnion("kind", [
 
 export const StravaUploadRequestSchema = z
   .object({ action: z.literal("upload"), consent: StravaConsentSchema })
+  .strict();
+
+export const StravaHubFinishedMessageSchema = z
+  .object({ v: z.literal(1), type: z.literal("hub-finished") })
   .strict();
 
 export const StravaBridgeMessageSchema = z.discriminatedUnion("type", [

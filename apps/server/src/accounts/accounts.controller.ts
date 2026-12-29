@@ -63,7 +63,7 @@ export class AccountsController {
   @Get("export")
   @Header("Cache-Control", "no-store")
   @UseGuards(AccountExportRateLimitGuard)
-  public export(@CurrentSession() session: SessionPrincipal): AccountExport {
+  public export(@CurrentSession() session: SessionPrincipal): Promise<AccountExport> {
     return this.data.exportData(session.userId, this.clock.nowMs());
   }
 
